@@ -31,7 +31,7 @@ ssh -i ~/.ssh/zhandroid_control -p 2022 root@10.66.0.101
 | 出口自启 | `/data/adb/service.d/99-zhreverse-egress.sh` |
 | 授权公钥 | `/data/adb/zhandroid/.ssh/authorized_keys` |
 | 主机私钥(daemon 自生成) | `/data/adb/zhandroid/keys/ssh_host_ed25519_key` |
-| 运行日志 | `/data/local/tmp/zhandroid-control.log` |
+| 运行日志 | `/data/adb/zhandroid/logs/control.log` |
 | 出口日志 | `/data/local/tmp/zhreverse-egress.log` |
 
 ## 3. 从 Hub 验证(不依赖 ADB)
@@ -99,7 +99,7 @@ $adb="$env:LOCALAPPDATA\Android\platform-tools\adb.exe"
 
 USB 不在现场时,可使用受控 TCP ADB 作为救援入口。该入口由 [97-zhadb-tcp-wg-only.sh](../../../egress/android-control/service.d/97-zhadb-tcp-wg-only.sh) 开启:
 
-- `adbd` 监听 `5555/tcp`。
+- `adbd` 监听 `5555/tcp`，当前经 Hub 跳转。Hub 不向普通 WireGuard peer 转发此端口。
 - iptables 只允许 `tun0` 上的 `10.66.0.0/24` 访问。
 - 非 WireGuard 接口和 IPv6 的 `5555/tcp` 会被 drop。
 - ADB 仍依赖 Android 自身的 host key 授权,不是免认证入口。
@@ -167,7 +167,7 @@ ssh root@36.50.84.68 'curl -s -x http://10.66.0.1:18081 https://api.ipify.org'
 
 ⚠️ **绝不能在前台 SSH 里直接敲飞行模式开关**——"开飞行"会当场切断你的会话,"关飞行"还没跑手机就一直离线、把你锁在外面。务必走 `rotate-ip.sh`(它 `setsid` 脱离执行,断线也会自动把网络恢复)。
 
-注意:运营商可能仍返回相同/粘性 IP,不保证每次都变(多切几次或适度加大断网秒数);切换瞬间出口中断十几秒。`rotate-ip.sh` 会把飞行模式 ON/OFF 的请求、结果和最终 `airplane_mode_on` 状态写入 `/data/local/tmp/zhandroid-control.log`。实测一次:`133.106.140.188` → `133.106.35.50`。
+注意:运营商可能仍返回相同/粘性 IP,不保证每次都变(多切几次或适度加大断网秒数);切换瞬间出口中断十几秒。`rotate-ip.sh` 会把飞行模式 ON/OFF 的请求、结果和最终 `airplane_mode_on` 状态写入 `/data/adb/zhandroid/logs/control.log`。实测一次:`133.106.140.188` → `133.106.35.50`。
 
 ## 8. 排查慢速 / 换卡自检
 

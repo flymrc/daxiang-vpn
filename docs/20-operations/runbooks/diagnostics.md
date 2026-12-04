@@ -173,6 +173,27 @@ sqlite3 /opt/zongheng/zhhub/admin.db \
 
 ---
 
+### 1.9 Hub 时钟核对与校时
+
+将 Hub 的 UTC 与运维终端的 UTC 和外部 HTTPS 响应的 Date 对比。虚拟机恢复后，NTP 状态仍可能显示已同步，实际时钟以对比结果为准。
+
+```bash
+date -u +%FT%TZ
+curl -fsSI --max-time 5 https://www.cloudflare.com | grep -i '^date:'
+timedatectl timesync-status
+journalctl -u systemd-timesyncd -n 10 --no-pager
+```
+
+确认存在偏差并获得生产校时授权后，重启现有的 NTP 服务以重新取样。
+
+```bash
+systemctl restart systemd-timesyncd.service
+```
+
+在日志中确认本次同步时间，再与外部时间复核。时钟向前校正后，WireGuard 旧握手的时间间隔会暂时变大。验证手机控制地址连通，等待下一次握手刷新，并复测授权健康接口和手机出口的 IPv6、IPv4。
+
+---
+
 ## 2. Deprecated 日本 Mac 出口节点
 
 > 系统 macOS（Apple Silicon），`maruichao` 登录：`ssh maruichao@100.80.36.89`
@@ -345,7 +366,7 @@ iptables -L ufw-user-input -n -v --line-numbers | grep 18081
 
 ### 3.5 不用 ADB 远程控制 Android
 
-目标方案见 [egress/android-control](../../../egress/android-control/README.md)：手机端由 Magisk `service.d` 拉起 watchdog，watchdog 保证 Go SSH 控制面 `zhandroid-control` 只监听 WireGuard 内网 `10.66.0.101:2022`，并且只允许密钥登录。
+当前 Pixel 7a 的 Magisk watchdog 启动 `zhandroid-control`，只监听 WireGuard 管理地址并使用 SSH 公钥认证。
 
 从 Hub 侧连接手机：
 
@@ -359,7 +380,7 @@ ssh -i /root/.ssh/zhandroid_control_hub -p 2022 root@10.66.0.101
 ssh -i $env:USERPROFILE\.ssh\zhandroid_control_local -p 2022 root@10.66.0.101
 ```
 
-TCP ADB 也可以从 Hub 侧临时使用,端口只允许 WireGuard 内网来源：
+TCP ADB 经 Hub 跳转。Hub 对手机管理端口做定向隔离，只有指定管理 peer 能直达 SSH。
 
 ```bash
 timeout 3 bash -lc '</dev/tcp/10.66.0.101/5555' && echo adb-tcp-open
@@ -370,8 +391,8 @@ timeout 3 bash -lc '</dev/tcp/10.66.0.101/5555' && echo adb-tcp-open
 ```sh
 ps -A -o PID,PPID,ARGS | grep zhreverse
 tail -80 /data/local/tmp/zhreverse-egress.log
-sh /data/adb/service.d/99-zhreverse-egress.sh
-tail -80 /data/local/tmp/zhandroid-control.log
+stat -c '%s %n' /data/adb/zhandroid/logs/control.log
+tail -80 /data/adb/zhandroid/logs/control.log
 tail -80 /data/local/tmp/zhadb-tcp.log
 /data/adb/zhandroid/sim-info.sh
 ```
@@ -402,7 +423,7 @@ ssh -i /root/.ssh/zhandroid_control_hub -p 2022 root@10.66.0.101 'echo control-e
 ssh -i /root/.ssh/zhandroid_control_hub -p 2022 root@10.66.0.101 'sh -n /data/adb/zhandroid/rotate-ip.sh && echo rotate-script-syntax-ok'
 ```
 
-旧部署可能记录原始 `ssh: connect to host 10.66.0.101 port 2022: Connection timed out`。第三波本地实现将 SSH 路径、参数和 stderr 收敛为固定 `control_failed`，不能从这个统一错误推断“密钥缺失”或“网络超时”。先核对实际 binary 的版本，再做上面的只读连通性/脚本语法检查；不要为了补错误细节重新触发一次换 IP。Android 日志中连续出现 `control deferred; 10.66.0.101 not present yet` 表示控制隧道地址尚未建立，需结合手机当前 `tun0 / 10.66.0.101` 与 `/data/local/tmp/zhandroid-control.log` 核查。
+旧部署可能记录原始 `ssh: connect to host 10.66.0.101 port 2022: Connection timed out`。第三波本地实现将 SSH 路径、参数和 stderr 收敛为固定 `control_failed`，不能从这个统一错误推断“密钥缺失”或“网络超时”。先核对实际 binary 的版本，再做上面的只读连通性/脚本语法检查；不要为了补错误细节重新触发一次换 IP。Android 日志中连续出现 `control deferred; 10.66.0.101 not present yet` 表示控制隧道地址尚未建立，需结合手机当前 `tun0 / 10.66.0.101` 与 `/data/adb/zhandroid/logs/control.log` 核查。
 
 ### 3.5 Android 本机检查
 
@@ -413,18 +434,18 @@ $adb="$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb shell su -c "ip route get 36.50.84.68"
 & $adb shell su -c "ps -A -o PID,PPID,ARGS | grep zhreverse"
 & $adb shell su -c "tail -80 /data/local/tmp/zhreverse-egress.log"
-& $adb shell su -c "sed -n '1,40p' /data/adb/zhreverse/client.yaml"
+& $adb shell su -c "ss -ntp | grep zhreverse"
 & $adb shell su -c "ip addr show tun0 | grep 10.66.0.101"
 ```
 
 重点看：
 
 - `ip route get 36.50.84.68` 是走 `rmnet_data*` 还是 `wlan0`。
-- 日志中是否有 `connected to reverse tcp server`。
+- Hub 会话健康应显示 `reverse_security.transport=tcp-tls`、两条会话且无降级，再从实际 WireGuard 客户端验证 IPv4、IPv6 和下载。
 - 当前 `connections` 是否为预期值（Pixel 当前生产为 2，两条反向隧道会话）。
 - Hub `zhreverse-hub.service` 启动日志是否显示 `max_proxy_connections=96 max_proxy_connections_per_client=48`。
 - WireGuard App 是否创建了 `tun0 / 10.66.0.101`。
-- 若 `tun0` 缺失,watchdog 会最多每 120s 发一次 WireGuard App `SET_TUNNEL_UP` intent;若 `tun0` 存在但 Hub 内网 ping 失败,watchdog 会 `SET_TUNNEL_DOWN`,等待 `10.66.0.101` 地址消失,再 `SET_TUNNEL_UP` 强制重拨。可看 `/data/local/tmp/zhandroid-control.log` 中的 `wireguard unhealthy` 记录。
+- 若 `tun0` 缺失,watchdog 会最多每 120s 发一次 WireGuard App `SET_TUNNEL_UP` intent;若 `tun0` 存在但 Hub 内网 ping 失败,watchdog 会 `SET_TUNNEL_DOWN`,等待 `10.66.0.101` 地址消失,再 `SET_TUNNEL_UP` 强制重拨。可看 `/data/adb/zhandroid/logs/control.log` 中的 `wireguard unhealthy` 记录。
 
 ### 3.6 当前已知性能判断
 

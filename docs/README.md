@@ -22,13 +22,13 @@ Hub: 36.50.84.68 / 10.66.0.1
   +-- jp-android-01  zhreverse -> Hub/WG 10.66.0.1:18081 -> 手机运营商出口
 ```
 
-2026-06-15 起,Mac mini `10.66.0.100:1080` 出口路线标记为弃用。它可作为历史诊断/管理内网对象保留,但不再作为新客户端、自动调度或专项爬虫验证出口。Android 出口数据面已迁到 `zhreverse` 反向 TCP/yamux,客户端经 WireGuard 访问 Hub 侧 `10.66.0.1:18081`;旧 `10.66.0.101:1080` 路径已从生产入口拆除,只在历史记录中保留。
+Mac mini 的旧出口已弃用。生产 Android 由 Pixel 7a 经双向 TLS 提供反连，客户端继续使用 Hub 内网代理 `10.66.0.1:18081`。
 
 Hub 只承担 WireGuard 入口、授权与反向出口中转职责,不作为备用公网出口。若手机 IPv4/Rakuten IPv4 路径异常,客户端应显示 IPv4 不可用或异常,不能把 Hub VPS `36.50.84.68` 当成兜底出口。
 
-Android 控制面仍保留 WireGuard App:`jp-android-01` 使用 `10.66.0.101`,Hub 可通过 `10.66.0.101:2022` 登录 `zhandroid-control`,TCP ADB `10.66.0.101:5555` 仅允许 WireGuard 内网来源。
+Pixel 7a 的 SSH 只供 Hub 和指定管理 peer 访问，ADB 经 Hub 跳转。
 
-手机型号/进程名有待重新对账：2026-10-07 用户提供的 AGENTS.md 标明 Motorola 兼容 `dxreverse/dxandroid-control`；10-06 的 Pixel/zh 路径记录保留为历史证据，不作为当前部署命令。访问前先按[服务器记录](20-operations/runbooks/server-access.md)做只读核验。
+2026-12-04 现网已重新核对机型、反连和管理入口。[服务器运行说明](20-operations/runbooks/server-access.md)
 
 Hub 管理控制台 v1 作为 `zhhub` 第二个 listener 运行,本机监听 `127.0.0.1:18100`;公网入口由 Caddy 提供 `https://jp-proxy.ruichao.dev/admin/`,已替代原 `librespeed` 测速页。客户端授权 API 正在做 P0 TLS 迁移,生产 Caddy 已提供 `https://jp-proxy.ruichao.dev/api/client/*`;生产 Hub 已支持客户端本地生成 WireGuard 私钥、bootstrap 只上报公钥。公网 `18080/tcp` 和 legacy 私钥响应只应作为老客户端迁移期兼容路径。
 

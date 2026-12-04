@@ -14,7 +14,7 @@
 # 注意:运营商可能仍返回相同/粘性 IP,不保证每次都变;切换瞬间出口中断十几秒。
 
 DOWN="${1:-8}"
-LOG=/data/local/tmp/zhandroid-control.log
+LOG=/data/adb/zhandroid/logs/control.log
 
 case "$DOWN" in
   ''|*[!0-9]*)

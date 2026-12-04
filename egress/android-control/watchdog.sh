@@ -32,7 +32,8 @@ EGRESS_LAUNCH=/data/adb/service.d/99-zhreverse-egress.sh
 # 每日定时重启时刻(本地 24h,如 "04");留空 = 不自动重启(默认关闭,出口慎用)。
 REBOOT_HOUR=""
 
-LOG=/data/local/tmp/zhandroid-control.log
+LOG=$BASE/logs/control.log
+LOG_MAX_BYTES=$((16 * 1024 * 1024))
 STAMP=$BASE/.last-reboot-day
 WG_LAST_INTENT_FILE=$BASE/.last-wg-intent
 NETWORK_LAST_TUNE_FILE=$BASE/.last-network-tune
@@ -41,6 +42,23 @@ WG_UNHEALTHY_REASON=""
 WG_LAST_STUCK_LOG=0
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+rotate_control_log() {
+    size=$(stat -c '%s' "$LOG" 2>/dev/null) || return 0
+    [ "$size" -ge "$LOG_MAX_BYTES" ] || return 0
+    # Keep the inode open by the control daemon and cap retained history.
+    # Copy/truncate can lose writes arriving between these two operations.
+    (
+        umask 077
+        tmp=$(mktemp "$LOG.1.XXXXXX") || exit 1
+        if tail -c "$LOG_MAX_BYTES" "$LOG" > "$tmp" && mv -f "$tmp" "$LOG.1"; then
+            : > "$LOG"
+        else
+            rm -f "$tmp"
+            exit 1
+        fi
+    )
+}
 
 control_up() {
     pgrep -f "$CONTROL_BIN" >/dev/null 2>&1 || return 1
@@ -222,9 +240,12 @@ maybe_reboot() {
     sync; reboot
 }
 
+(umask 077; mkdir -p "${LOG%/*}" && : >> "$LOG") || exit 1
+
 log "watchdog start (interval=${INTERVAL}s, reboot_hour='${REBOOT_HOUR}')"
 
 while true; do
+    rotate_control_log || echo "Control log rotation failed" >&2
     ensure_network_baseline
     ensure_wg
     control_up || start_control

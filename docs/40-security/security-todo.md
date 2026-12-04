@@ -111,6 +111,8 @@ P0 各项已由 [Hub 安全审查报告 2026-06-04](../40-security/security-audi
 - 只允许 SSH key 登录，禁用密码登录；真实 `authorized_keys` 和私钥不得入库。
 - 远程控制通道只作为运维入口，不替代 Hub 侧健康检查和本机 watchdog 自愈。
 
+2026-12-04 已收紧手机管理端口的 WireGuard 转发。SSH 限指定管理 peer，ADB 经 Hub 跳转。[线上验收](../90-history/worklogs/2026-12-04-vpn-hardening.md)
+
 ## 2026-10-06 本地 Steelman 安全切片
 
 开发分支已建立 [CLI JSON 合同与 SDK 诊断脱敏](../30-implementation/cli-json-contract-v1.md)、[设备授权离线模型](../30-implementation/device-auth-foundation.md)和[CLI 代理租约核心](../30-implementation/system-proxy-lease-foundation.md)。数据库排队替换、过期 apply、策略 slice 别名以及损坏 journal 的拒绝路径已纳入回归。授权模型使用 fake 数据面，租约核心没有接入真实 CLI；不能据此勾选生产有效撤销、权限安装、reverse TLS 或全局代理集成。
@@ -120,7 +122,7 @@ P0 各项已由 [Hub 安全审查报告 2026-06-04](../40-security/security-audi
 
 ## 2026-10-07 本地接线
 
-CLI 代理租约已进入真实引擎控制器，GUI 新建 v2 只调用 CLI；Hub 设备签名 API/后台调度及 reverse tcp-tls 已有合成端到端回归，执行监督与独立负例纳入同一轮门禁。说明见[运行时接线](../30-implementation/steelman-runtime-integration.md)。旧正文中的“未接入”描述的是10-06历史切片，不代表当前开发分支；生产 TokenStore/wg0、raw TCP、campaign 和签名/实机验收尚未切换，不能勾选安全迁移完成。
+CLI 代理租约已进入真实引擎控制器，GUI 新建 v2 只调用 CLI。Hub 设备签名 API、后台调度和 reverse tcp-tls 通过过合成端到端回归。[运行时接线](../30-implementation/steelman-runtime-integration.md) 记录历史接入过程。2026-12-04 反连已上线双向 TLS，生产旧授权和正式发行迁移仍待独立验证。
 
 第五波[设备代理启动](../30-implementation/v2-proxy-bootstrap.md)补齐 credential→本地持有 WG 私钥→正常 TLS 当前配置投影→实际 sing-box/WG 流量。隔离 Windows CLI 与 Linux 用户态 fixture 已验证撤销后新请求失败、旧任务/重建不恢复权限及受保护 peer 保留。30秒 projection 是启动时的当前授权校验，不是离线签名或持续会话租约；同owner整状态回放、已建会话撤销SLA、生产权限/防火墙及legacy导入/campaign仍未关闭。没有授权来源/route profile时不能落回旧10.66路由。
 

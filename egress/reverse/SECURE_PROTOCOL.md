@@ -1,8 +1,6 @@
 # Reverse TCP TLS contract
 
-Status: implemented and tested locally; not deployed. The 2026-10-06 production
-baseline still uses legacy TCP/yamux with a shared token. This document does not
-authorize a listener, firewall, service, supervisor or phone change.
+Status: deployed for the production Pixel 7a since 2026-12-04. See the [deployment and checks](../../docs/90-history/worklogs/2026-12-04-vpn-hardening.md).
 
 ## Protocol and compatibility
 
@@ -251,13 +249,7 @@ in local WSL, including root-owned sticky and foreign-owner ancestor cases.
 The original session scheduling, active/dialing protection and idle-preempt
 suite runs alongside them.
 
-This evidence is Windows loopback, local WSL/Linux synthetic tests and
-Linux/arm64 compilation, not a real Pixel
-7a canary. Remaining production evidence includes issued/registered identities,
-private storage and CA provisioning, approved listener/firewall values, one
-managed phone supervisor, WiFi/cellular transitions, IPv4/IPv6 egress, prolonged
-throughput/resource comparison, reboot/recovery and raw-TCP retirement. Jetstar
-is excluded by the user's instruction.
+The 2026-12-04 production acceptance adds a real Pixel 7a, mutually authenticated sessions over Wi-Fi and cellular, client IPv4/IPv6 probes and raw TCP retirement. It leaves reboot recovery, sustained throughput and mobility under load as follow-up tests.
 
 Primary implementation references: Go [`crypto/tls.Config`](https://pkg.go.dev/crypto/tls#Config)
 (`RequireAndVerifyClientCert`, `VerifyConnection`, session tickets),

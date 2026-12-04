@@ -53,7 +53,7 @@ local proxy 127.0.0.1:7890
 
 2026-10-06 开发分支的首批重构把实例认证、操作锁与停止控制放在 `shared/proxy` 的独立 runtime 文件中，由 CLI 使用；PID 仅用于诊断。GUI 系统代理仍暂用独立可恢复 journal，迁入 CLI 的用户级租约尚未完成。精确合同与平台验证边界见[客户端实例与代理恢复合同](../30-implementation/client-runtime-safety-contract.md)，不能把本分支实现当作已发行客户端。
 
-本地后续切片以 `shared/contracts/source.go` 同源生成 Go/JSON Schema/TypeScript/Python 的 CLI 合同，CLI 与引擎身份使用其类型；消费者语义见 [CLI JSON v1](../30-implementation/cli-json-contract-v1.md)。2026-10-07 本地已接 v2 设备签名 API、后台到期/启动对账与精确 WG adapter，入口默认关闭、要求与 legacy writer 分离的客户 interface；未导入现有 TokenStore 或接管当前 wg0。CLI 代理租约已在真实 phase/lifetime gate 接线，GUI 消费同一控制面；reverse 新增显式 tcp-tls 双端认证，生产 raw TCP 尚未迁移。实现、监督与验收边界见[运行时接线](../30-implementation/steelman-runtime-integration.md)，线上仍使用现有 YAML/WG 路线。
+本地后续切片以 `shared/contracts/source.go` 同源生成 Go/JSON Schema/TypeScript/Python 的 CLI 合同，CLI 与引擎身份使用其类型；消费者语义见 [CLI JSON v1](../30-implementation/cli-json-contract-v1.md)。2026-10-07 本地已接 v2 设备签名 API、后台到期/启动对账与精确 WG adapter，入口默认关闭、要求与 legacy writer 分离的客户 interface；未导入现有 TokenStore 或接管当前 wg0。CLI 代理租约已在真实 phase/lifetime gate 接线，GUI 消费同一控制面；reverse 新增显式 tcp-tls 双端认证，该段描述 2026-10-07 的兼容部署。现网反连状态见下文。实现、监督与验收边界见[运行时接线](../30-implementation/steelman-runtime-integration.md)，线上仍使用现有 YAML/WG 路线。
 
 ### 基础拓扑
 
@@ -79,32 +79,19 @@ Hub 不能作为最终公网出口或兜底出口。Hub 的职责是中转中国
 
 ### 当前 Android 出口数据面
 
-2026-10-06 09:40–09:45 JST 的只读记录：当时 `10.66.0.101` 观察到 Pixel 7a/Android 16，运行 `/data/adb/zhreverse/bin/zhreverse` 与 `/data/adb/zhandroid/bin/zhandroid-control`。当时手机配置为 TCP、双会话，二进制未提供 TCP TLS/mTLS 参数；QUIC pin 全零不能当作可用回滚凭据。见[该日资产基线](../90-history/worklogs/2026-10-06-zhvpn-asset-baseline.md)。2026-10-07 用户提供的 AGENTS.md 标明生产 Motorola 使用 `dxreverse/dxandroid-control` 兼容实现；这需要新一轮实机只读对账，不以旧记录推定当前手机型号或 supervisor 路径。
-
-Hub 服务端保留 2026-10-05 上线的 `proxy_preempt_idle=10s`：达到全局 96 或每客户端 48 条 CONNECT 上限时，把已进入转发且最久无流量、空闲至少 10 秒的隧道让位给新 CONNECT；每客户端上限只抢占该客户端，拨号中会话不参与。原 2 分钟空闲回收仍保留；本次基线检查未改变服务、端口或出口策略。部署记录见[工作日志](../90-history/worklogs/2026-10-05-zhreverse-idle-preempt.md)。
-
-Android 手机出口已从“手机在 WireGuard 内网监听 `10.66.0.101:1080`”迁到反向数据面:
+2026-12-04 核实，生产乐天出口为 Pixel 7a（Android 16 / API 36）。
 
 ```text
-Hub egress router/client
-    |
-    | HTTP CONNECT
-    v
-Hub/WireGuard zhreverse proxy 10.66.0.1:18081
-    |
-    | TCP/yamux reverse tunnel, Android actively dials Hub TCP :39093
-    | current POC: tunnel socket bound to wlan0 / residential WiFi
-    v
-Android zhreverse client
-    |
-    | current POC: target TCP/DNS sockets bound to rmnet1 / cellular
-    v
-public target
+客户端 → WireGuard → Hub HTTP CONNECT 10.66.0.1:18081
+                              │
+                        双向 TLS/TCP 39094 上的两条 yamux 会话
+                              │
+                 Pixel 7a zhreverse → 乐天蜂窝 rmnet1 → 目标站点
 ```
 
-2026-06-14 当前生产 POC 使用 root/Linux `SO_BINDTODEVICE` 做 socket 级分流:`tunnel_bind_interface: wlan0` 让 Android -> Hub 隧道腿优先走住宅 WiFi IPv4,`target_bind_interface: rmnet1` 让 Android -> 目标网站仍走手机蜂窝出口。隧道腿启用 fallback:`wlan0` 连续失败后临时改走 `rmnet1`,并定期探测 `wlan0` 是否恢复;目标网站拨号不参与 fallback,始终绑定蜂窝。
+Pixel 7a 主动连接 Hub `36.50.84.68:39094`，双方通过 TLS 证书核验身份。手机以 `wlan0` 为首选，回退至 `rmnet1`，目标拨号绑定 `rmnet1`。正式切流后两条反连走 Wi-Fi，蜂窝 TLS 单独实测通过。两条会话共享同一手机、SIM 和 Hub。
 
-WireGuard App 仍负责内网控制面,例如 `10.66.0.101:2022` SSH 运维、`10.66.0.101:5555` WG-only TCP ADB 和 watchdog 自愈。Android 客户端 token 的 `egress.proxy_addr` 应指向 Hub 的 WireGuard 地址 `10.66.0.1:18081`,不要再指向手机旧入站代理。旧 `zhandroid-egress` / `10.66.0.101:1080` Android 数据面已从生产入口拆除。
+手机 WireGuard 地址为 `10.66.0.101`。管理 SSH `:2022` 从 Hub 或指定管理 peer 访问，ADB `:5555` 经 Hub 跳转。客户端 token 的代理地址仍为 `10.66.0.1:18081`。[安全加固与验收](../90-history/worklogs/2026-12-04-vpn-hardening.md)
 
 ### Hub 管理控制台
 

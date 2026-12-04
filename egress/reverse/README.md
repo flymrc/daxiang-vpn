@@ -1,5 +1,7 @@
 # Android reverse egress
 
+Production uses mutual TLS over TCP on `39094/tcp` as of 2026-12-04. The existing WireGuard HTTP CONNECT ingress is unchanged. See the [rollout record](../../docs/90-history/worklogs/2026-12-04-vpn-hardening.md) for the production checks.
+
 `egress/reverse` is the production replacement data plane for the Android
 mobile egress node. Android actively dials the Hub and the Hub exposes a local
 HTTP CONNECT proxy for the egress router/client layer.
@@ -13,7 +15,7 @@ the production path. Android production data must use `zhreverse`.
 Hub egress router/client
   -> 10.66.0.1:18081 HTTP CONNECT proxy
   -> zhreverse server
-  -> TCP + yamux reverse session
+  -> mutually authenticated TLS/TCP + yamux reverse session
   -> zhreverse client on Android
   -> public target from Android network
 ```

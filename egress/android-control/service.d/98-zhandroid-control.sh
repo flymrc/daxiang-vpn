@@ -7,7 +7,9 @@
 
 BASE=/data/adb/zhandroid
 WATCHDOG=$BASE/watchdog.sh
-LOG=/data/local/tmp/zhandroid-control.log
+LOG=$BASE/logs/control.log
+
+(umask 077; mkdir -p "${LOG%/*}" && : >> "$LOG") || exit 1
 
 # 等系统起来一点,避免开机早期 ip/pgrep 尚不可用。
 sleep 20

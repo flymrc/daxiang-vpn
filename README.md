@@ -4,7 +4,7 @@
 
 2026-10-07 前八波Steelman代码与已部署记录已推送main，本地和GitHub其他分支均已清理；原未提交工作保留在detached工作树，见[发布记录](docs/90-history/worklogs/2026-10-07-main-publish-branch-cleanup.md)。生产仍是下述未签名兼容canary，完整安全迁移与正式发行继续按checkbox验收。
 
-2026-10-05 Hub `zhreverse` 已上线满额空闲 CONNECT 抢占（阈值 10 秒；并发上限仍为全局 96 / 每客户端 48）。生产校验与备份见[服务器访问文档](docs/20-operations/runbooks/server-access.md)；该次部署未更改手机。2026-10-06 的 Pixel 7a/`zhreverse/zhandroid-control` [只读资产记录](docs/90-history/worklogs/2026-10-06-zhvpn-asset-baseline.md)保留为当时证据。2026-10-07 用户提供的 AGENTS.md 标明生产 Motorola 使用兼容 `dxreverse/dxandroid-control`；手机须再做只读核验，不能将历史 Pixel 布局当作当前部署依据。
+Hub 空闲 CONNECT 抢占已上线，阈值 10 秒，限额为全局 96 / 单客户端 48。2026-12-04 确认当前手机为 Pixel 7a，反连已切至双向 TLS。[现网加固与验收](docs/90-history/worklogs/2026-12-04-vpn-hardening.md)
 
 2026-10-06 开始 [Steelman 重构](docs/30-implementation/zhvpn-steelman-refactor-plan.md)。2026-10-07 隔离开发分支已接入真实引擎代理租约、GUI typed commands、设备 v2 签名 API/调度与受限执行者、reverse 双端 mTLS。第二波补齐兼容 HTTP 来源/预算、管理台真实状态与合同门禁、离线恢复规划和纯更新元数据验证。第三波加入共享准入、WG/SSH 进程树监督与换 IP unknown 投影；第四波离线 update CLI 持久保存明确批准的策略及发布水位。第五波连接显式 device bind/start 与真实用户态 WG，Windows 实际 CLI/TLS/SQLite/隧道/目标响应和撤销负例已本地贯通。具体合同见[设备启动](docs/30-implementation/v2-proxy-bootstrap.md)、[执行预算](docs/30-implementation/legacy-control-process-budget.md)、[可信更新状态](docs/30-implementation/trusted-update-state.md)与[运行时接线](docs/30-implementation/steelman-runtime-integration.md)。2026-10-07 16:14–16:21 JST已将3b5a2c5的Hub/reverse和本机Windows CLI以兼容配置做受控canary部署，真实HTTPS/IPv6出口请求通过，见[部署记录](docs/90-history/worklogs/2026-10-07-wave8-compat-deployment.md)。GUI未重新打包，产物仍是未签名dev；v2 authority/proxy gate未启用，未接管当前生产授权或退役raw TCP。
 
@@ -28,7 +28,7 @@ clients/              客户端(终端用户侧)
 hub/                  Hub 服务端（授权 API + 管理控制台，原 backend/zhhub）
 
 egress/               出口节点(基础设施侧，非终端客户端)
-  reverse/            Android 反向 TCP/yamux 出口数据面（zhreverse，当前生产路径）
+  reverse/            Android 双向 TLS/TCP 与 yamux 反向出口（zhreverse）
   proxy/              弃用的 Mac/PC 出口代理封装（旧 sing-box 路线，仅保留历史参考）
   android-status/     安卓出口监控 App（原 android/zhandroid-status）
   android-control/    安卓出口远程控制+自愈（Go SSH 服务绑隧道 IP + 看门狗）
@@ -83,14 +83,11 @@ Hub 管理控制台由同一个 `zhhub` 二进制提供,内网监听 `127.0.0.1:
 
 > 2026-06-15 决策：Mac mini `10.66.0.100:1080` 出口路线已弃用，不再作为新客户端、自动调度或 easyJet/Wraith 验证出口。Mac 上的 WireGuard/sing-box 只保留为历史/管理诊断对象；新流量默认应走 Android `zhreverse` Hub 入口 `10.66.0.1:18081`。
 
-### Android 出口当前 POC
+### Android 出口当前实机
 
-2026-06-14 起,Android `zhreverse` 正在跑双网络 POC:
+2026-12-04，乐天出口为 Pixel 7a（Android 16）。手机通过 `zhreverse` 向 Hub `36.50.84.68:39094` 保持两条双向 TLS 会话，客户端经 WireGuard 访问 Hub `10.66.0.1:18081`。
 
-- Android -> Hub reverse tunnel:优先绑定 `wlan0`,走住宅 WiFi/家宽 IPv4;连续失败后 fallback 到 `rmnet1` 蜂窝隧道。
-- Android -> 目标网站 TCP/DNS:绑定 `rmnet1`,继续走手机蜂窝 IPv6/IPv4。
-- Hub 入口仍是 `10.66.0.1:18081`,Hub reverse TCP 仍是 `36.50.84.68:39093`。
-- 目标网站不会看到家宽 IP;WiFi 只承载 Android <-> Hub 隧道字节。
+手机反连以 Wi-Fi 为首选、蜂窝 `rmnet1` 为回退，目标 TCP 和 DNS 固定走乐天蜂窝。本次新版双向 TLS 验收覆盖两个反连接口。WireGuard 管理隧道和 `zhandroid-control` 提供内网运维入口。[现网端口与路径](docs/20-operations/runbooks/server-access.md#android-手机出口节点)
 
 ## 客户端命令
 

@@ -4,7 +4,7 @@
 
 > 2026-10-06 09:40–09:45 JST 的只读基线：当时手机控制地址 `10.66.0.101` 观察到 Pixel 7a/Android 16，运行 `zhreverse/zhandroid-control`；Mac 是 macOS 26.6.2/arm64，运行旧 `/usr/local/etc/dxvpn` 路径的 WireGuard/sing-box 基础设施。Hub reverse hash 与 10-05 部署一致。客户配置、运行 peer 和 RDP 基础设施必须分开登记，未知 peer 不自动删除；完整事实和版本缺口见[该日资产记录](../../90-history/worklogs/2026-10-06-zhvpn-asset-baseline.md)。历史版本/路径不能自动当作当前事实。
 >
-> 2026-10-07 用户提供的 AGENTS.md 标明生产 Motorola 仍用 `dxreverse/dxandroid-control` 与 `/data/adb/dxandroid/watchdog.sh`。本轮仅新核验了 Hub 和本机客户端二进制，见[当前只读记录](../../90-history/worklogs/2026-10-07-live-readonly-inventory.md)；手机/Mac未重新连接取证。下文 Pixel 布局只能作历史资料，部署前须只读确认实际设备和路径。
+> 2026-12-04 实机复核确认 Pixel 7a 正在提供乐天出口。旧记录保留为当日取证，现网反连和管理路径见本页 Android 小节。
 
 ## Hub 服务器
 
@@ -18,7 +18,7 @@
 | `/opt/zongheng/zhreverse/zhreverse` | `edc832259698127d87f31d3eb50020bb0be1dbc91c9e734e3d2e0cb9fcd608d7` |
 | 本机 `%LOCALAPPDATA%/ZonghengVPN/bin/zhvpn.exe` | `6892481f810aeeae276b024ccdea6ebb3f25102fa00654bf778d5a7acf30a7ba` |
 
-服务/端口保持：Hub 18080兼容、127.0.0.1:18079可信入口、127.0.0.1:18100 Admin；reverse TCP :39093、WG proxy 10.66.0.1:18081、96/48、idle2m/preempt10s。v2 authority和proxy gate为OFF。28个WG peer映射及tokens/reverse配置hash一致。手机旧实现双会话自动重连，没有替换手机或Mac。
+2026-10-07 兼容部署保留当时的 HTTP 授权和明文反连配置。授权入口和 v2 设备管理的启用情况应按当前部署核实。2026-12-04 的反连切换见[验收记录](../../90-history/worklogs/2026-12-04-vpn-hardening.md)。
 
 Hub备份目录 `/root/zongheng-backups/20261007-wave8-3b5a2c5` 为0700，含online SQLite备份；本机备份在 `%LOCALAPPDATA%/ZonghengVPN/backups/20261007-wave8-3b5a2c5`，仅当前用户/SYSTEM/Administrators访问。CLI旧凭据显式迁移为保护ACL，原WG key bytes保持。此次dev canary可连接，但迁移观测仍unknown、正式安全收口保持NO-GO。
 
@@ -46,7 +46,7 @@ ssh -i ~/.ssh/zongheng_server root@36.50.84.68
 
 - 服务：`zhhub.service`（2026-06-11 从旧 `dxhub.service` 迁移完成，dx→zh 收尾）。
 - 二进制 / tokens / admin DB：`/opt/zongheng/zhhub/zhhub`、`/opt/zongheng/zhhub/tokens.yaml`、`/opt/zongheng/zhhub/admin.db`。
-- 客户端 API 监听：`0.0.0.0:18080` 是公网老客户端兼容入口，`127.0.0.1:18079` 是 Caddy 专用可信代理入口；两者提供 `/healthz`、`/api/client/bootstrap`、`/api/client/rotate-ip`。公网 HTTPS 入口由 Caddy 反代到 `18079`；公网 `18080/tcp` 继续作迁移期兼容，当前不得从 UFW 收口。
+- Caddy HTTPS 转发到专用 loopback listener `18079`。旧 HTTP 授权 listener `18080` 仍用于兼容迁移，需在客户端通过 HTTPS 验收后退役。
 - WireGuard 客户端密钥迁移：2026-07-01 生产 `zhhub` 已支持客户端上报 `wireguard_public_key`,并用 `wg set wg0 peer <public_key> allowed-ips <client_ip>/32` 应用 peer;新协议响应不再下发 `wireguard.private_key`。老客户端未上报公钥时仍走 legacy 私钥响应,待新客户端分发后清理 tokens。
 - P0-2 上线备份：`/root/zongheng-backups/20260701091751-p0-local-wg-key`；对应 `zhhub` SHA256 `33e6b88b281b04cd3e0430d16ae3be7becbd0452f3a087fce4e0f5cd355f9e7d`。
 - admin SQLite 容量防护上线备份：`/root/zongheng-backups/20260701125316-admin-sqlite-retention`；对应 `zhhub` SHA256 `aff3855a6ae5bfd53fc62dc2342ba397d84c7444dde47d0da550735d92b6baf2`。
@@ -129,73 +129,27 @@ curl --socks5-hostname 10.66.0.100:1080 https://api.ipify.org
 
 ## Android 手机出口节点
 
-> 2026-10-05 本次只更新 Hub 二进制；手机仍是 Motorola 的兼容 `dxreverse` 数据面，未部署仓库手机端 `zhreverse`。下文 Pixel/手机端 zh 路径属于历史方案，当前手机布局以主工作区的 Motorola 运维记录和实时核验为准。
+2026-12-04 核实生产乐天出口为 Pixel 7a（Android 16）。Hub 与手机运行同一版本族的 `zhreverse`，手机向 Hub 的 `39094/tcp` 保持两条双向 TLS 会话。客户端仍经 WireGuard 使用 `10.66.0.1:18081`，旧明文 `39093/tcp` 已退役。
 
-- 角色：Android 手机运营商出口节点（运营商名由手机侧上报，token 配置仅作兜底）
-- 当前数据面设备：Google Pixel 7a（`lynx`）
-- 控制面 WireGuard IP：`10.66.0.101`
-- 控制面 SSH：`10.66.0.101:2022`（`zhandroid-control`,仅公钥,Hub 可登录）
-- 控制面 TCP ADB：`10.66.0.101:5555`（仅允许 `tun0` / `10.66.0.0/24`）
-- 数据面：`zhreverse` 反向 TCP/yamux（2026-06-14 双网络 POC:隧道优先绑 `wlan0`,失败 fallback 到 `rmnet1`;目标 TCP/DNS 绑 `rmnet1`）
-- Hub 侧代理入口：`10.66.0.1:18081`
-- Hub reverse TCP 监听：`0.0.0.0:39093/tcp`
-- Android reverse endpoint：Android 主动连 Hub,无手机入站端口;当前 POC 正常态本机 socket 为 `192.168.3.3%wlan0 -> 36.50.84.68:39093`,fallback 态为 `%rmnet1 -> 36.50.84.68:39093`
-- Hub 防火墙：UFW 允许 `wg0 -> 10.66.0.1:18081/tcp`
-- 旧代理：`10.66.0.101:1080` / `zhandroid-egress` 已从 Android 生产入口拆除
+- 手机反连首选 Wi-Fi，可回退至蜂窝，目标拨号和 DNS 走蜂窝。两种反连接口和真实客户端的 IPv4、IPv6 请求都已实测。
+- WireGuard 管理 SSH 只供 Hub 和登记的管理 peer 使用。TCP ADB 经 Hub 跳转。防火墙规则只匹配手机管理端口，普通代理和远程桌面流量沿用现有路径。
+- 开机通过 `96-zhreverse-tls-material.sh` 将手机认证材料放入私有运行目录。证书、签发材料和授权文件属于部署状态。
+- 控制日志写入 `/data/adb/zhandroid/logs/control.log`，watchdog 每 30 秒检查 16 MiB 轮转阈值，并保留上一份轮转日志。
+- 监控使用 `/debug/session-health` 的 `tcp-tls`、两条会话及无降级状态，再经代理实测 IPv4、IPv6 和下载。[切换与验收](../../90-history/worklogs/2026-12-04-vpn-hardening.md)
 
-当前部署：
-
-| 项 | 路径 |
+| 项目 | 运行入口 |
 | --- | --- |
-| Hub binary | `/opt/zongheng/zhreverse/zhreverse` |
-| Hub config | `/etc/zongheng/zhreverse/server.yaml` |
-| Hub token | `/etc/zongheng/zhreverse/token` |
-| Hub QUIC cert/key（仅 QUIC 回滚用） | `/etc/zongheng/zhreverse/server.crt` / `/etc/zongheng/zhreverse/server.key` |
-| Hub service | `/etc/systemd/system/zhreverse-hub.service` |
-| Android binary | `/data/adb/zhreverse/bin/zhreverse` |
-| Android config | `/data/adb/zhreverse/client.yaml` |
-| Android token | `/data/adb/zhreverse/token` |
-| Android service | `/data/adb/service.d/99-zhreverse-egress.sh` |
-| Android control binary | `/data/adb/zhandroid/bin/zhandroid-control` |
-| Android control watchdog | `/data/adb/zhandroid/watchdog.sh` |
-| Android control service | `/data/adb/service.d/98-zhandroid-control.sh` |
-| Android WG-only TCP ADB service | `/data/adb/service.d/97-zhadb-tcp-wg-only.sh` |
-| Android authorized keys | `/data/adb/zhandroid/.ssh/authorized_keys` |
+| Hub 服务和配置 | `zhreverse-hub.service` 与 `/etc/zongheng/zhreverse/server.yaml` |
+| 手机反连 | `/data/adb/zhreverse/client.yaml` 与 `99-zhreverse-egress.sh` |
+| 手机控制 | `/data/adb/zhandroid/watchdog.sh` 与 `98-zhandroid-control.sh` |
+| 手机管理地址 | WireGuard `10.66.0.101`，SSH `2022`，TCP ADB `5555` |
 
-当前验证结果：
-
-- `zhreverse-hub.service` 已启用并运行。
-- Hub 监听 `39093/tcp` 和 `10.66.0.1:18081`。
-- Pixel 7a 已安装官方 WireGuard App `1.0.20260315`,导入 `jp-android-01`,地址 `10.66.0.101/24`,MTU `1120`,远程控制开关已开启。
-- Hub `wg0` 中 `10.66.0.101/32` 已切到 Pixel 新 peer;2026-06-11 验证最新握手、Hub ping、控制 SSH 均正常。
-- `zhandroid-control` 生产路径等 `tun0` 地址就绪后绑定 `10.66.0.101:2022`,不使用 `IP_FREEBIND`,避免 Pixel 上 `accept4: invalid argument`。若 `tun0` 长时间缺失,watchdog 先发 WireGuard `SET_TUNNEL_UP`;持续异常超过 10 分钟后升级为 `SET_TUNNEL_DOWN` + `SET_TUNNEL_UP` bounce。
-- Hub 可通过 `/root/.ssh/zhandroid_control_hub` 登录 `root@10.66.0.101:2022`;本机可用 `~/.ssh/zhandroid_control_local` 作为另一把授权钥匙。
-- TCP ADB 已启用在 `5555`,并由 `97-zhadb-tcp-wg-only.sh` 用 iptables 限制为 WireGuard 内网来源。
-- Android 当前 `transport: tcp`、`connections: 2`(2026-06-11 起,两条 yamux 会话互为兜底,单条隧道冻死不再连坐全部代理连接)、`address_family: ipv6`;`client.server_cert_sha256` 保留用于 QUIC 回滚。
-- Android 当前双网络 POC 配置:`tunnel_bind_interface: wlan0`,`tunnel_fallback_interface: rmnet1`,`tunnel_fallback_after_failures: 3`,`tunnel_primary_retry_interval: 1m`,`target_bind_interface: rmnet1`。watchdog 默认不再强制关闭 Wi-Fi(`DISABLE_WIFI=0`),避免破坏 `wlan0` 主隧道。正常态 Hub `/debug/session-health` 应看到住宅公网 IPv4 `60.124.42.38:*`;经代理访问 `https://api6.ipify.org` 应回手机蜂窝 `240b:c010:...`。若 WiFi/家宽断开,Android -> Hub 隧道会在连续失败后 fallback 到蜂窝 `rmnet1`;目标网站出口仍为蜂窝。回滚为恢复 `/data/adb/zhreverse/client.yaml.bak-20260614-tunnel-fallback` 或移除绑定/fallback 字段,再 `pkill zhreverse`。
-- Hub 当前 `resolve: client`(2026-06-10 起):目标域名在手机侧解析并优先 IPv6 直拨,绕开乐天 F5 BIG-IP 透明代理故障率高的 v4 侧,详见 `docs/90-history/worklogs/2026-06-10-pixel-7a-speed-audit.md`。
-- Hub 当前 `max_proxy_connections=96`、`max_proxy_connections_per_client=48`,用于保护 Android 手机出口免受客户端突发并发拖死,同时避免误伤浏览器常驻连接。
-- Hub 当前 `proxy_idle_timeout=2m`,用于回收 FAST/浏览器异常中断后残留的空闲 CONNECT 隧道,避免单客户端并发槽被长期占满。
-- 2026-10-05 01:35:27 JST 已部署 `e5be358` 的 Hub 空闲抢占：`proxy_preempt_idle=10s`，保留全局 `96`、每客户端 `48` 及 `proxy_idle_timeout=2m`。达到上限时只抢占已经进入转发且至少空闲 10 秒的隧道；每客户端上限只选同一客户端，拨号中和活跃隧道不参与。二进制 SHA256 `16a2ab9e0dc3e82263b77c67da96a5437787fc3d7e84e748f8dd27f9a90160d3`；备份 `/opt/zongheng/zhreverse/zhreverse.bak.20261005-idle-preempt`，原 SHA256 `91dbae431dece50d8e034b369cd936a388e1a19a8b716097832773fe23b24ef9`。启动日志和 `proxy_preempt_idle_ms=10000` 已确认，2 条手机会话恢复，IPv6/IPv4 均仍为手机出口。用户取消 Jetstar 重跑，未验收该网站业务流程。
-- Hub 不作为出口兜底:`v4_only_direct` 已废弃并被服务端忽略。目标无 AAAA(或为 IPv4 字面量)时仍应交给手机出口;若 Rakuten IPv4/CGNAT/F5 路径故障,就如实表现为 IPv4 出口异常,不能改由 Hub VPS `36.50.84.68` 出口。
-- UFW 已允许 WireGuard 客户端访问 `10.66.0.1:18081/tcp`。
-- Hub 日志显示 Pixel Android 2 条 TCP reverse session 已连接(`connections: 2`)。
-- Android 当前仅运行 `99-zhreverse-egress.sh` supervisor 和 `zhreverse client`。
-- Hub 经 reverse proxy 出口 IP：以 `curl --proxy http://10.66.0.1:18081 https://api6.ipify.org`(v6 主路径)与 `https://api.ipify.org`(v4)实时结果为准。v6 应回 `240b:`(乐天);v4 走手机乐天 v4(`133.106.x` 或 `210.157.x` 等),**时好时坏是常态**(F5 v4 侧故障率时变),失败按 WARN 对待;但 v4 若回 Hub VPS `36.50.84.68` 即 hub-fallback 回归,按 FAIL 处理。2026-06-11 起手机端部署 TLS 首飞看门狗,v4 坏窗口下自动重拨重放(手机日志 `redialing` 可观测)。
-- Android 客户端 token 当前应绑定 `egress.proxy_addr=10.66.0.1:18081`;旧 `10.66.0.101:1080` 不再分配给 Android 客户端。
-
-常用检查命令：
+Hub 运行 `resolve: client`，保留全局 96、每客户端 48 的并发限额，以及 2 分钟空闲回收和 10 秒空闲预抢占。出口请求由手机拨号，Hub 仅中转。
 
 ```bash
 systemctl status zhreverse-hub.service
 journalctl -u zhreverse-hub.service -n 50 --no-pager
-scripts/check-android-reverse-egress.sh   # v6 主路径 FAIL 级,v4 兜底 WARN 级
-curl --proxy http://10.66.0.1:18081 https://api6.ipify.org   # v6 主路径,应回 240b:
-curl --proxy http://10.66.0.1:18081 https://api.ipify.org    # v4 兜底,时好时坏
-ssh -i ~/.ssh/zhandroid_control_local -p 2022 root@10.66.0.101 \
-  'ps -A -o PID,PPID,ARGS | grep -E "zhreverse|zhandroid-egress|99-zh" | grep -v grep || true'
-ssh -i ~/.ssh/zhandroid_control_local -p 2022 root@10.66.0.101 \
-  'ss -ntp | grep zhreverse || true'   # POC:隧道应显示 %wlan0,目标连接应显示 %rmnet1
+scripts/check-android-reverse-egress.sh
 ```
 
 ## 当前服务器状态
@@ -210,7 +164,7 @@ ssh -i ~/.ssh/zhandroid_control_local -p 2022 root@10.66.0.101 \
 - WireGuard 监听端口：`51820/udp`
 - IPv4 转发：已开启
 - WireGuard 服务：`wg-quick@wg0`，已启用并正在运行
-- 防火墙：`ufw` 已启用,默认拒绝入站;显式放行 SSH、WireGuard、zhhub bootstrap、zhreverse TCP、Caddy `80/443` 和 `wg0` 上的 `10.66.0.1:18081/tcp`
+- Hub 公网入口包括 SSH、WireGuard、HTTPS、迁移期兼容授权和 `39094/tcp`。`10.66.0.1:18081` 通过 WireGuard 内网访问。
 - Caddy：`caddy.service` 已启用并运行,监听公网 `80/tcp` 和 `443/tcp`,配置 `/etc/caddy/Caddyfile`。当前承载 `/admin*` -> `127.0.0.1:18100`、`/api/client/*` 和 `/healthz` -> `127.0.0.1:18079`;`/` 与未知路径 404。2026-08-28 切换后 Caddyfile SHA256 为 `97507d0a3b9eb0579a42fac8641007f7e370f164a400274c068ce9440c6891fb`，切换前配置保存在本次 root-only 备份目录。
 - Docker：`linuxserver/librespeed` 已停止,`restart=no`;容器保留用于回滚,不再占用 `80/tcp`。
 
